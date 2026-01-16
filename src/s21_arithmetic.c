@@ -72,11 +72,15 @@ static int big_add(big_decimal a, big_decimal b, big_decimal* res) {
 }
 
 static int big_cmp(big_decimal a, big_decimal b) {
-  for (int i = 5; i >= 0; i--) {
-    if (a.bits[i] > b.bits[i]) return 1;
-    if (a.bits[i] < b.bits[i]) return -1;
+  int result = 0;
+  for (int i = 5; i >= 0 && result == 0; i--) {
+    if (a.bits[i] > b.bits[i]) {
+      result = 1;
+    } else if (a.bits[i] < b.bits[i]) {
+      result = -1;
+    }
   }
-  return 0;
+  return result;
 }
 
 static int big_sub(big_decimal a, big_decimal b, big_decimal* res) {
@@ -278,7 +282,75 @@ static void big_div(big_decimal a, big_decimal b, big_decimal* q,
   }
 }
 
-static int perform_division(s21_decimal a, s21_decimal b, s21_decimal* result) {
+///////////////////////////////////////////////
+static void align_scales_for_division(big_decimal *ba, big_decimal *bb, int *scale_a, int *scale_b) {
+  while (*scale_a < *scale_b) {
+    if (big_mul_10(ba)) break;
+    (*scale_a)++;
+  }
+  while (*scale_b < *scale_a) {
+    if (big_mul_10(bb)) break;
+    (*scale_b)++;
+  }
+}
+
+static void perform_long_division(big_decimal ba, big_decimal bb, big_decimal *quotient, big_decimal *remainder) {
+  big_zero(quotient);
+  big_zero(remainder);
+
+  int high_bit = -1;
+  for (int i = 191; i >= 0; i--) {
+    if (big_get_bit(ba, i)) {
+      high_bit = i;
+      break;
+    }
+  }
+
+  if (high_bit < 0) return;
+
+  for (int i = high_bit; i >= 0; i--) {
+    big_shift_left(remainder);
+    if (big_get_bit(ba, i)) {
+      remainder->bits[0] |= 1;
+    }
+
+    if (big_cmp(*remainder, bb) >= 0) {
+      big_sub(*remainder, bb, remainder);
+      big_set_bit(quotient, i);
+    }
+  }
+}
+
+static void handle_rounding(big_decimal *quotient, big_decimal remainder, big_decimal bb, int *result_scale) {
+  if (!big_is_zero(remainder) && *result_scale == 28) {
+    if (!big_mul_10(&remainder)) {
+      big_decimal next_digit, next_r;
+      big_zero(&next_digit);
+      big_zero(&next_r);
+      big_div(remainder, bb, &next_digit, &next_r);
+      
+      unsigned int digit = next_digit.bits[0];
+      if (digit > 5 || (digit == 5 && (!big_is_zero(next_r) || (quotient->bits[0] & 1)))) {
+        big_add_one(quotient);
+      }
+    }
+  }
+}
+
+static int finalize_division_result(big_decimal quotient, int result_scale, int result_sign, s21_decimal *result) {
+  int err = normalize_big(&quotient, &result_scale, result_sign);
+  if (err) return err;
+  
+  if (big_to_decimal(quotient, result)) {
+    return result_sign ? 2 : 1;
+  }
+  
+  s21_set_sign(result, result_sign);
+  s21_set_scale(result, result_scale);
+  return 0;
+}
+
+static int perform_division(s21_decimal a, s21_decimal b, s21_decimal *result) {
   int sign_a = s21_get_sign(a);
   int sign_b = s21_get_sign(b);
   int scale_a = s21_get_scale(a);
@@ -289,60 +361,31 @@ static int perform_division(s21_decimal a, s21_decimal b, s21_decimal* result) {
   decimal_to_big(a, &ba);
   decimal_to_big(b, &bb);
 
-  while (scale_a < scale_b) {
-    if (big_mul_10(&ba)) break;
-    scale_a++;
-  }
-  while (scale_b < scale_a) {
-    if (big_mul_10(&bb)) break;
-    scale_b++;
-  }
+  align_scales_for_division(&ba, &bb, &scale_a, &scale_b);
+  int result_scale = 0;
 
   big_decimal quotient, remainder;
-  big_div(ba, bb, &quotient, &remainder);
+  perform_long_division(ba, bb, &quotient, &remainder);
 
-  int result_scale = 0;
+  // Обработка дробной части
   int max_iter = 30;
   while (!big_is_zero(remainder) && result_scale < 28 && max_iter-- > 0) {
-    if (big_mul_10(&remainder)) break;
-    if (big_mul_10(&quotient)) break;
-
+    if (big_mul_10(&remainder) || big_mul_10(&quotient)) break;
+    
     big_decimal step_q, step_r;
+    big_zero(&step_q);
+    big_zero(&step_r);
     big_div(remainder, bb, &step_q, &step_r);
+    
     big_add(quotient, step_q, &quotient);
     remainder = step_r;
     result_scale++;
   }
 
-  // Округление: если достигли 28 цифр и есть остаток, проверяем следующую цифру
-  if (!big_is_zero(remainder) && result_scale == 28) {
-    if (!big_mul_10(&remainder)) {
-      big_decimal next_digit, next_r;
-      big_div(remainder, bb, &next_digit, &next_r);
-      unsigned int digit = next_digit.bits[0];
-
-      if (digit > 5) {
-        big_add_one(&quotient);
-      } else if (digit == 5) {
-        if (!big_is_zero(next_r)) {
-          big_add_one(&quotient);
-        } else {
-          if (quotient.bits[0] & 1) {
-            big_add_one(&quotient);
-          }
-        }
-      }
-    }
-  }
-
-  int err = normalize_big(&quotient, &result_scale, result_sign);
-  if (err) return err;
-
-  if (big_to_decimal(quotient, result)) return result_sign ? 2 : 1;
-  s21_set_sign(result, result_sign);
-  s21_set_scale(result, result_scale);
-  return 0;
+  handle_rounding(&quotient, remainder, bb, &result_scale);
+  return finalize_division_result(quotient, result_scale, result_sign, result);
 }
+///////////////////////////////////////////////
 
 int s21_div(s21_decimal value_1, s21_decimal value_2, s21_decimal* result) {
   if (!result || s21_is_zero(value_2)) return 3;
