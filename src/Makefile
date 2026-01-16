@@ -15,8 +15,8 @@ endif
 SOURCES = s21_arithmetic.c s21_comparison.c s21_converters.c s21_roundings.c
 OBJECTS = $(SOURCES:.c=.o)
 LIBRARY = s21_decimal.a
-TEST_SRC = ../tests/tests.c
-TEST_EXEC = ../tests/test_decimal
+TEST_SRC = tests/tests.c
+TEST_EXEC = tests/test_decimal
 GCOV_DIR = gcov_report
 
 .PHONY: all clean test s21_decimal.a gcov_report
