@@ -29,11 +29,18 @@ static int big_mul_10(big_decimal* b) {
 }
 
 static int big_cmp(big_decimal a, big_decimal b) {
-  for (int i = 5; i >= 0; i--) {
-    if (a.bits[i] > b.bits[i]) return 1;
-    if (a.bits[i] < b.bits[i]) return -1;
+  int result = 0;
+  int found = 0;
+  for (int i = 5; i >= 0 && !found; i--) {
+    if (a.bits[i] > b.bits[i]) {
+      result = 1;
+      found = 1;
+    } else if (a.bits[i] < b.bits[i]) {
+      result = -1;
+      found = 1;
+    }
   }
-  return 0;
+  return result;
 }
 
 int s21_is_equal(s21_decimal a, s21_decimal b) {

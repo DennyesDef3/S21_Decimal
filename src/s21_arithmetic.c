@@ -283,7 +283,8 @@ static void big_div(big_decimal a, big_decimal b, big_decimal* q,
 }
 
 ///////////////////////////////////////////////
-static void align_scales_for_division(big_decimal *ba, big_decimal *bb, int *scale_a, int *scale_b) {
+static void align_scales_for_division(big_decimal* ba, big_decimal* bb,
+                                      int* scale_a, int* scale_b) {
   while (*scale_a < *scale_b) {
     if (big_mul_10(ba)) break;
     (*scale_a)++;
@@ -294,7 +295,9 @@ static void align_scales_for_division(big_decimal *ba, big_decimal *bb, int *sca
   }
 }
 
-static void perform_long_division(big_decimal ba, big_decimal bb, big_decimal *quotient, big_decimal *remainder) {
+static void perform_long_division(big_decimal ba, big_decimal bb,
+                                  big_decimal* quotient,
+                                  big_decimal* remainder) {
   big_zero(quotient);
   big_zero(remainder);
 
@@ -321,36 +324,39 @@ static void perform_long_division(big_decimal ba, big_decimal bb, big_decimal *q
   }
 }
 
-static void handle_rounding(big_decimal *quotient, big_decimal remainder, big_decimal bb, int *result_scale) {
+static void handle_rounding(big_decimal* quotient, big_decimal remainder,
+                            big_decimal bb, int* result_scale) {
   if (!big_is_zero(remainder) && *result_scale == 28) {
     if (!big_mul_10(&remainder)) {
       big_decimal next_digit, next_r;
       big_zero(&next_digit);
       big_zero(&next_r);
       big_div(remainder, bb, &next_digit, &next_r);
-      
+
       unsigned int digit = next_digit.bits[0];
-      if (digit > 5 || (digit == 5 && (!big_is_zero(next_r) || (quotient->bits[0] & 1)))) {
+      if (digit > 5 ||
+          (digit == 5 && (!big_is_zero(next_r) || (quotient->bits[0] & 1)))) {
         big_add_one(quotient);
       }
     }
   }
 }
 
-static int finalize_division_result(big_decimal quotient, int result_scale, int result_sign, s21_decimal *result) {
+static int finalize_division_result(big_decimal quotient, int result_scale,
+                                    int result_sign, s21_decimal* result) {
   int err = normalize_big(&quotient, &result_scale, result_sign);
   if (err) return err;
-  
+
   if (big_to_decimal(quotient, result)) {
     return result_sign ? 2 : 1;
   }
-  
+
   s21_set_sign(result, result_sign);
   s21_set_scale(result, result_scale);
   return 0;
 }
 
-static int perform_division(s21_decimal a, s21_decimal b, s21_decimal *result) {
+static int perform_division(s21_decimal a, s21_decimal b, s21_decimal* result) {
   int sign_a = s21_get_sign(a);
   int sign_b = s21_get_sign(b);
   int scale_a = s21_get_scale(a);
@@ -371,12 +377,12 @@ static int perform_division(s21_decimal a, s21_decimal b, s21_decimal *result) {
   int max_iter = 30;
   while (!big_is_zero(remainder) && result_scale < 28 && max_iter-- > 0) {
     if (big_mul_10(&remainder) || big_mul_10(&quotient)) break;
-    
+
     big_decimal step_q, step_r;
     big_zero(&step_q);
     big_zero(&step_r);
     big_div(remainder, bb, &step_q, &step_r);
-    
+
     big_add(quotient, step_q, &quotient);
     remainder = step_r;
     result_scale++;
