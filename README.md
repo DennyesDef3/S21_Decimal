@@ -1,6 +1,11 @@
 # s21_decimal 
 
-Implementation of your own s21_decimal.h library.
+This group project is an implementation of our own s21_decimal.h library. I have contributed by implimenting the following functions:
+`s21_add` - addition of two decimal numbers  
+`s21_sub` - subtraction  
+`s21_mul` - multiplication  
+`s21_div` - division with precision up to 28 decimal places  
+`s21_mod` - remainder of division (sign follows the dividend)
 
 💡 [Tap here](https://new.oprosso.net/p/4cb31ec3f47a4596bc758ea1861fb624) **to leave your feedback on the project**. It's anonymous and will help our team make your educational experience better. We recommend completing the survey immediately after the project.
 
